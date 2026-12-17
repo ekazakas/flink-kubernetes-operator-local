@@ -114,11 +114,8 @@ public class HttpRouteUtils {
                     .inNamespace(objectMeta.getNamespace())
                     .createOr(NonDeletingOperation::update);
         } else {
-            if (ctx.getJosdkContext() != null) {
-                Optional<HTTPRoute> existingRoute =
-                        ctx.getJosdkContext().getSecondaryResource(HTTPRoute.class);
-                existingRoute.ifPresent(r -> client.resource(r).delete());
-            }
+            ctx.getJosdkContext().getSecondaryResource(HTTPRoute.class)
+                    .ifPresent(r -> client.resource(r).delete());
         }
     }
 
@@ -127,6 +124,10 @@ public class HttpRouteUtils {
             HttpRouteSpec spec,
             Configuration effectiveConfig,
             String serviceName) {
+        Map<String, String> labels =
+                new HashMap<>(Optional.ofNullable(spec.getLabels()).orElse(Map.of()));
+        labels.put(Constants.LABEL_COMPONENT_KEY, LABEL_COMPONENT_HTTPROUTE);
+
         final int restPort = effectiveConfig.get(RestOptions.PORT);
         final String name = objectMeta.getName();
         final String namespace = objectMeta.getNamespace();
@@ -138,10 +139,6 @@ public class HttpRouteUtils {
                         .orElse(ROOT);
 
         boolean rewrite = !ROOT.equals(path) && !Boolean.FALSE.equals(spec.getRewritePrefix());
-
-        Map<String, String> labels =
-                new HashMap<>(Optional.ofNullable(spec.getLabels()).orElse(Map.of()));
-        labels.put(Constants.LABEL_COMPONENT_KEY, LABEL_COMPONENT_HTTPROUTE);
 
         var ruleBuilder =
                 new HTTPRouteRuleBuilder()

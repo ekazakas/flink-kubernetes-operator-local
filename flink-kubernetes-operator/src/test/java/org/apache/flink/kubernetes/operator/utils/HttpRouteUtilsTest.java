@@ -52,7 +52,7 @@ class HttpRouteUtilsTest {
 
     KubernetesClient client;
 
-    TestingJosdkContext testingJosdkContext;
+    TestingJosdkContext<FlinkDeployment> testingJosdkContext;
 
     private FlinkResourceContext<?> createResourceContext(FlinkDeployment appCluster) {
         testingJosdkContext = new TestingJosdkContext<>(client);
@@ -75,9 +75,10 @@ class HttpRouteUtilsTest {
     @Test
     void testHttpRoute() {
         FlinkDeployment appCluster = TestUtils.buildApplicationCluster();
-        Configuration config =
-                new FlinkConfigManager(new Configuration())
-                        .getDeployConfig(appCluster.getMetadata(), appCluster.getSpec());
+        Configuration config;
+        try (FlinkConfigManager configManager = new FlinkConfigManager(new Configuration())) {
+            config = configManager.getDeployConfig(appCluster.getMetadata(), appCluster.getSpec());
+        }
 
         // no httpRoute when httpRoute is null
         HttpRouteUtils.reconcileHttpRoute(
@@ -266,9 +267,10 @@ class HttpRouteUtilsTest {
                         Configuration.fromMap(Map.of(OPERATOR_MANAGE_HTTPROUTE.key(), "false")));
         var context = createResourceContext(appCluster, manager);
         context.getOperatorConfig();
-        Configuration config =
-                new FlinkConfigManager(new Configuration())
-                        .getDeployConfig(appCluster.getMetadata(), appCluster.getSpec());
+        Configuration config;
+        try (FlinkConfigManager configManager = new FlinkConfigManager(new Configuration())) {
+            config = configManager.getDeployConfig(appCluster.getMetadata(), appCluster.getSpec());
+        }
 
         HttpRouteSpec.HttpRouteSpecBuilder builder = HttpRouteSpec.builder();
         builder.parentRefs(List.of(new ParentReferenceBuilder().withName("gw").build()));
