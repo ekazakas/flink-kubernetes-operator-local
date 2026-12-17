@@ -32,12 +32,7 @@ import org.apache.flink.kubernetes.operator.observer.deployment.FlinkDeploymentO
 import org.apache.flink.kubernetes.operator.reconciler.ReconciliationUtils;
 import org.apache.flink.kubernetes.operator.reconciler.deployment.ReconcilerFactory;
 import org.apache.flink.kubernetes.operator.service.FlinkResourceContextFactory;
-import org.apache.flink.kubernetes.operator.utils.EventRecorder;
-import org.apache.flink.kubernetes.operator.utils.EventSourceUtils;
-import org.apache.flink.kubernetes.operator.utils.ExceptionUtils;
-import org.apache.flink.kubernetes.operator.utils.StatusRecorder;
-import org.apache.flink.kubernetes.operator.utils.ValidatorUtils;
-
+import org.apache.flink.kubernetes.operator.utils.*;
 import io.javaoperatorsdk.operator.api.reconciler.Cleaner;
 import io.javaoperatorsdk.operator.api.reconciler.Context;
 import io.javaoperatorsdk.operator.api.reconciler.ControllerConfiguration;
@@ -196,6 +191,10 @@ public class FlinkDeploymentController
         eventSources.add(EventSourceUtils.getDeploymentInformerEventSource(context));
         if (flinkConfigManager.getOperatorConfiguration().isManageIngress()) {
             eventSources.add(EventSourceUtils.getIngressInformerEventSource(context));
+        }
+        if (flinkConfigManager.getOperatorConfiguration().isManageHttpRoute()
+                && HttpRouteUtils.isGatewayApiAvailable(context.getClient())) {
+            eventSources.add(EventSourceUtils.getHttpRouteInformerEventSource(context));
         }
         if (flinkConfigManager.isSnapshotCrdInstalled()) {
             eventSources.add(

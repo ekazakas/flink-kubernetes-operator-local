@@ -17,6 +17,7 @@
 
 package org.apache.flink.kubernetes.operator.validation;
 
+import io.fabric8.kubernetes.api.model.gatewayapi.v1.ParentReference;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.autoscaler.config.AutoScalerOptions;
 import org.apache.flink.autoscaler.validation.AutoscalerValidator;
@@ -119,6 +120,10 @@ public class DefaultValidator implements FlinkResourceValidator {
                         spec.getIngress(),
                         deployment.getMetadata().getName(),
                         deployment.getMetadata().getNamespace()),
+                validateHttpRoute(
+                        spec.getHttpRoute(),
+                        deployment.getMetadata().getName(),
+                        deployment.getMetadata().getNamespace()),
                 validateLogConfig(spec.getLogConfiguration()),
                 validateJobSpec(
                         spec.getJob(),
@@ -206,6 +211,11 @@ public class DefaultValidator implements FlinkResourceValidator {
         }
         if (route.getParentRefs() == null || route.getParentRefs().isEmpty()) {
             return Optional.of("HTTPRoute parentRefs must not be empty if httpRoute is defined.");
+        }
+        for (ParentReference parentRef : route.getParentRefs()) {
+            if (parentRef == null || org.apache.commons.lang3.StringUtils.isBlank(parentRef.getName())) {
+                return Optional.of("HTTPRoute parentRefs requires a valid Gateway name.");
+            }
         }
         return Optional.empty();
     }
