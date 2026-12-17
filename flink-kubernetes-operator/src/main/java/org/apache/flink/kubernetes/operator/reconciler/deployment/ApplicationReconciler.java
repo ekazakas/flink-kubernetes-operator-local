@@ -324,6 +324,13 @@ public class ApplicationReconciler
     @Override
     public boolean reconcileOtherChanges(FlinkResourceContext<FlinkDeployment> ctx)
             throws Exception {
+        HttpRouteUtils.reconcileHttpRoute(
+                ctx,
+                ctx.getResource().getSpec(),
+                ctx.getDeployConfig(ctx.getResource().getSpec()),
+                ctx.getKubernetesClient(),
+                eventRecorder);
+
         if (super.reconcileOtherChanges(ctx)) {
             return true;
         }

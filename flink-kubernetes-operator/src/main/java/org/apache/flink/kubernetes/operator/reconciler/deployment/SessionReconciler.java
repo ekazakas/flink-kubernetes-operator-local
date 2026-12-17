@@ -116,6 +116,13 @@ public class SessionReconciler
     @Override
     public boolean reconcileOtherChanges(FlinkResourceContext<FlinkDeployment> ctx)
             throws Exception {
+        HttpRouteUtils.reconcileHttpRoute(
+                ctx,
+                ctx.getResource().getSpec(),
+                ctx.getDeployConfig(ctx.getResource().getSpec()),
+                ctx.getKubernetesClient(),
+                eventRecorder);
+
         if (shouldRecoverDeployment(ctx.getObserveConfig(), ctx.getResource())) {
             recoverSession(ctx);
             return true;

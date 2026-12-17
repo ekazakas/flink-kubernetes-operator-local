@@ -87,19 +87,6 @@ public class HttpRouteUtils {
             return;
         }
 
-        if (!isGatewayApiAvailable(client)) {
-            if (spec.getHttpRoute() != null) {
-                eventRecorder.triggerEvent(
-                        ctx.getResource(),
-                        EventRecorder.Type.Warning,
-                        HTTPROUTE_MANAGEMENT,
-                        HTTPROUTE_NOT_AVAILABLE,
-                        EventRecorder.Component.Operator,
-                        client);
-            }
-            return;
-        }
-
         var objectMeta = ctx.getResource().getMetadata();
         if (spec.getHttpRoute() != null) {
             HTTPRoute route =
@@ -114,8 +101,11 @@ public class HttpRouteUtils {
                     .inNamespace(objectMeta.getNamespace())
                     .createOr(NonDeletingOperation::update);
         } else {
-            ctx.getJosdkContext().getSecondaryResource(HTTPRoute.class)
-                    .ifPresent(r -> client.resource(r).delete());
+            if (ctx.getJosdkContext() != null) {
+                ctx.getJosdkContext()
+                        .getSecondaryResource(HTTPRoute.class)
+                        .ifPresent(r -> client.resource(r).delete());
+            }
         }
     }
 
@@ -238,9 +228,10 @@ public class HttpRouteUtils {
 
     public static boolean isGatewayApiAvailable(KubernetesClient client) {
         try {
-            return client.supports(HTTPRoute.class);
-        } catch (Exception e) {
-            log.warn("Failed to check Gateway API HTTPRoute availability", e);
+            client.resources(HTTPRoute.class).list();
+            return true;
+        } catch (Throwable t) {
+            log.debug("Could not find Gateway API HTTPRoute availability", t);
             return false;
         }
     }
