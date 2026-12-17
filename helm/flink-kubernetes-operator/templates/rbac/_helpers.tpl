@@ -168,6 +168,18 @@ rules:
       - patch
       - delete
   - apiGroups:
+      - gateway.networking.k8s.io
+    resources:
+      - httproutes
+    verbs:
+      - get
+      - list
+      - watch
+      - create
+      - update
+      - patch
+      - delete
+  - apiGroups:
       - coordination.k8s.io
     resources:
       - leases

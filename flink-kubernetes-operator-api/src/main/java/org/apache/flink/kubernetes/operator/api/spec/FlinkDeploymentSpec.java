@@ -30,6 +30,7 @@ import lombok.NoArgsConstructor;
 import lombok.ToString;
 import lombok.experimental.SuperBuilder;
 
+import javax.annotation.Nullable;
 import java.util.Map;
 
 /** Spec that describes a Flink application or session cluster deployment. */
@@ -55,7 +56,12 @@ public class FlinkDeploymentSpec extends AbstractFlinkSpec {
     private FlinkVersion flinkVersion;
 
     /** Ingress specs. */
+    @Nullable
     private IngressSpec ingress;
+
+    /** HTTPRoute specs. */
+    @Nullable
+    private HttpRouteSpec httpRoute;
 
     /**
      * Base pod template for job and task manager pods. Can be overridden by the jobManager and

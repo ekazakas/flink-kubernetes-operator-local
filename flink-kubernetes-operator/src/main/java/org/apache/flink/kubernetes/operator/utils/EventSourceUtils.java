@@ -54,6 +54,7 @@ import static org.apache.flink.kubernetes.operator.utils.IngressUtils.ingressInN
 public class EventSourceUtils {
 
     public static final String LABEL_COMPONENT_INGRESS = "ingress";
+    public static final String LABEL_COMPONENT_HTTPROUTE = "httproute";
 
     private static final String FLINK_DEPLOYMENT_IDX = FlinkDeploymentController.class.getName();
     private static final String FLINK_SESSIONJOB_IDX = FlinkSessionJobController.class.getName();
