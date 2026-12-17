@@ -40,11 +40,7 @@ public class FlinkBlueGreenDeploymentSpec {
     @JsonProperty("configuration")
     private Map<String, String> configuration;
 
-    @Nullable
-    private IngressSpec ingress;
-
-    @Nullable
-    private HttpRouteSpec httpRoute;
+    @Nullable private IngressSpec ingress;
 
     private FlinkDeploymentTemplateSpec template;
 }
