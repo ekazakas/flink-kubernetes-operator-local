@@ -1,36 +1,77 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package org.apache.flink.kubernetes.operator.utils;
 
+import io.fabric8.kubernetes.api.model.ObjectMeta;
+import io.fabric8.kubernetes.api.model.OwnerReference;
+import io.fabric8.kubernetes.api.model.OwnerReferenceBuilder;
+import io.fabric8.kubernetes.client.dsl.NonDeletingOperation;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.RestOptions;
 import org.apache.flink.kubernetes.operator.api.FlinkBlueGreenDeployment;
 import org.apache.flink.kubernetes.operator.api.FlinkDeployment;
+import org.apache.flink.kubernetes.operator.api.spec.FlinkDeploymentSpec;
 import org.apache.flink.kubernetes.operator.api.spec.HttpRouteSpec;
+import org.apache.flink.kubernetes.operator.controller.FlinkResourceContext;
 import org.apache.flink.kubernetes.operator.controller.bluegreen.BlueGreenContext;
-import io.fabric8.kubernetes.api.model.gateway.v1.HTTPRoute;
-import io.fabric8.kubernetes.api.model.gateway.v1.HTTPRouteBuilder;
-import io.fabric8.kubernetes.api.model.gateway.v1.HTTPRouteRuleBuilder;
-import io.fabric8.kubernetes.api.model.gateway.v1.ParentReference;
-import io.fabric8.kubernetes.api.model.gateway.v1.ParentReferenceBuilder;
+import io.fabric8.kubernetes.api.model.gatewayapi.v1.HTTPRoute;
+import io.fabric8.kubernetes.api.model.gatewayapi.v1.HTTPRouteBuilder;
+import io.fabric8.kubernetes.api.model.gatewayapi.v1.HTTPRouteRuleBuilder;
+import io.fabric8.kubernetes.api.model.gatewayapi.v1.ParentReference;
+import io.fabric8.kubernetes.api.model.gatewayapi.v1.ParentReferenceBuilder;
 
 import io.fabric8.kubernetes.api.model.HasMetadata;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.javaoperatorsdk.operator.api.reconciler.Context;
+import org.apache.flink.kubernetes.utils.Constants;
 
-import java.util.logging.Logger;
+import java.util.*;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static org.apache.flink.kubernetes.operator.utils.EventSourceUtils.LABEL_COMPONENT_HTTPROUTE;
 
+/** HTTPRoute utilities. */
+@Slf4j
 public class HttpRouteUtils {
+    private static final Pattern NAME_PTN =
+            Pattern.compile("\\{\\{name\\}\\}", Pattern.CASE_INSENSITIVE);
+    private static final Pattern NAMESPACE_PTN =
+            Pattern.compile("\\{\\{namespace\\}\\}", Pattern.CASE_INSENSITIVE);
 
-    private static final Logger LOG = LoggerFactory.getLogger(HttpRouteUtils.class);
-    public static final String HTTPROUTE_MANAGEMENT = "HttpRouteManagement";
     private static final String REST_SVC_NAME_SUFFIX = "-rest";
-    private static final String ROOT = "/";
+    public static final String ROOT = "/";
+    public static final String DEFAULT_GATEWAY_GROUP = "gateway.networking.k8s.io";
+    public static final String DEFAULT_GATEWAY_KIND = "Gateway";
+
+    public static final String HTTPROUTE_MANAGEMENT_OFF_BUT_SPEC_SET =
+            "HTTPRoute management is turned off but httpRoute set in spec";
+    public static final String HTTPROUTE_NOT_AVAILABLE =
+            "Gateway API HTTPRoute is not available on this cluster";
+    public static final String HTTPROUTE_MANAGEMENT = "HttpRouteManagement";
 
     public static void reconcileHttpRoute(
             FlinkResourceContext<?> ctx,
             FlinkDeploymentSpec spec,
-            Configuration conf,
+            Configuration effectiveConfig,
             KubernetesClient client,
             EventRecorder eventRecorder) {
         if (!ctx.getOperatorConfig().isManageHttpRoute()) {
@@ -39,74 +80,70 @@ public class HttpRouteUtils {
                         ctx.getResource(),
                         EventRecorder.Type.Warning,
                         HTTPROUTE_MANAGEMENT,
-                        "HTTPRoute management is turned off but httpRoute set in spec",
+                        HTTPROUTE_MANAGEMENT_OFF_BUT_SPEC_SET,
                         EventRecorder.Component.Operator,
                         client);
             }
             return;
         }
-        var owner = ctx.getResource();
-        reconcile(
-                owner,
-                spec.getHttpRoute(),
-                conf,
-                client,
-                ctx.getJosdkContext(),
-                owner.getMetadata().getName() + REST_SVC_NAME_SUFFIX);
-    }
 
-    public static void reconcileBlueGreenHttpRoute(
-            BlueGreenContext context,
-            boolean manage,
-            FlinkDeployment active,
-            Configuration conf,
-            Context<FlinkBlueGreenDeployment> josdk) {
-        if (!manage) {
+        if (!isGatewayApiAvailable(client)) {
+            if (spec.getHttpRoute() != null) {
+                eventRecorder.triggerEvent(
+                        ctx.getResource(),
+                        EventRecorder.Type.Warning,
+                        HTTPROUTE_MANAGEMENT,
+                        HTTPROUTE_NOT_AVAILABLE,
+                        EventRecorder.Component.Operator,
+                        client);
+            }
             return;
         }
-        var bg = context.getBgDeployment();
-        reconcile(
-                bg,
-                bg.getSpec().getHttpRoute(),
-                conf,
-                josdk.getClient(),
-                josdk,
-                active.getMetadata().getName() + REST_SVC_NAME_SUFFIX);
+
+        var objectMeta = ctx.getResource().getMetadata();
+        if (spec.getHttpRoute() != null) {
+            HTTPRoute route =
+                    getHttpRoute(
+                            objectMeta,
+                            spec.getHttpRoute(),
+                            effectiveConfig,
+                            objectMeta.getName() + REST_SVC_NAME_SUFFIX);
+            setOwnerReference(ctx.getResource(), Collections.singletonList(route));
+            log.info("Updating HTTPRoute {}", route.getMetadata().getName());
+            client.resource(route)
+                    .inNamespace(objectMeta.getNamespace())
+                    .createOr(NonDeletingOperation::update);
+        } else {
+            if (ctx.getJosdkContext() != null) {
+                Optional<HTTPRoute> existingRoute =
+                        ctx.getJosdkContext().getSecondaryResource(HTTPRoute.class);
+                existingRoute.ifPresent(r -> client.resource(r).delete());
+            }
+        }
     }
 
-    private static void reconcile(
-            HasMetadata owner,
+    public static HTTPRoute getHttpRoute(
+            ObjectMeta objectMeta,
             HttpRouteSpec spec,
-            Configuration conf,
-            KubernetesClient client,
-            Context<?> josdk,
-            String svc) {
-        if (spec == null) {
-            josdk.getSecondaryResource(HTTPRoute.class).ifPresent(r -> client.resource(r).delete());
-            return;
-        }
-        HTTPRoute route = buildHttpRoute(owner, spec, svc, conf.get(RestOptions.PORT));
-        IngressUtils.setOwnerReference(owner, List.of(route)); // make package-private
-        LOG.info("Updating HTTPRoute {}", route.getMetadata().getName());
-        client.resource(route)
-                .inNamespace(owner.getMetadata().getNamespace())
-                .createOr(NonDeletingOperation::update);
-    }
+            Configuration effectiveConfig,
+            String serviceName) {
+        final int restPort = effectiveConfig.get(RestOptions.PORT);
+        final String name = objectMeta.getName();
+        final String namespace = objectMeta.getNamespace();
 
-    static HTTPRoute buildHttpRoute(HasMetadata owner, HttpRouteSpec spec, String svc, int port) {
-        var meta = owner.getMetadata();
         String path =
                 Optional.ofNullable(spec.getPathPrefix())
                         .filter(StringUtils::isNotBlank)
-                        .map(p -> substitute(p, meta.getName(), meta.getNamespace()))
+                        .map(p -> substitute(p, name, namespace))
                         .orElse(ROOT);
+
         boolean rewrite = !ROOT.equals(path) && !Boolean.FALSE.equals(spec.getRewritePrefix());
 
         Map<String, String> labels =
                 new HashMap<>(Optional.ofNullable(spec.getLabels()).orElse(Map.of()));
         labels.put(Constants.LABEL_COMPONENT_KEY, LABEL_COMPONENT_HTTPROUTE);
 
-        var rule =
+        var ruleBuilder =
                 new HTTPRouteRuleBuilder()
                         .addNewMatch()
                         .withNewPath()
@@ -115,11 +152,16 @@ public class HttpRouteUtils {
                         .endPath()
                         .endMatch()
                         .addNewBackendRef()
-                        .withName(svc)
-                        .withPort(port)
+                        .withGroup("")
+                        .withKind("Service")
+                        .withName(serviceName)
+                        .withPort(restPort)
+                        .withWeight(1)
                         .endBackendRef();
+
         if (rewrite) {
-            rule.addNewFilter()
+            ruleBuilder
+                    .addNewFilter()
                     .withType("URLRewrite")
                     .withNewUrlRewrite()
                     .withNewPath()
@@ -132,42 +174,77 @@ public class HttpRouteUtils {
 
         List<String> hostnames =
                 Optional.ofNullable(spec.getHostnames()).orElse(List.of()).stream()
-                        .map(h -> substitute(h, meta.getName(), meta.getNamespace()))
+                        .map(h -> substitute(h, name, namespace))
                         .collect(Collectors.toList());
+
+        List<ParentReference> parentRefs = toParentRefs(spec.getParentRefs());
 
         return new HTTPRouteBuilder()
                 .withNewMetadata()
-                .withName(meta.getName())
-                .withNamespace(meta.getNamespace())
+                .withName(name)
+                .withNamespace(namespace)
                 .withLabels(labels)
                 .withAnnotations(spec.getAnnotations())
                 .endMetadata()
                 .withNewSpec()
-                .withParentRefs(toParentRefs(spec.getParentRefs()))
+                .withParentRefs(parentRefs)
                 .withHostnames(hostnames)
-                .withRules(rule.build())
+                .withRules(ruleBuilder.build())
                 .endSpec()
                 .build();
     }
 
-    private static List<ParentReference> toParentRefs(
-            List<HttpRouteSpec.GatewayParentReference> refs) {
+    public static List<ParentReference> toParentRefs(List<ParentReference> refs) {
+        if (refs == null) {
+            return Collections.emptyList();
+        }
         return refs.stream()
                 .map(
-                        r ->
-                                new ParentReferenceBuilder()
-                                        .withName(r.getName())
-                                        .withNamespace(r.getNamespace())
-                                        .withSectionName(r.getSectionName())
-                                        .build())
+                        r -> {
+                            var builder = new ParentReferenceBuilder()
+                                    .withName(r.getName())
+                                    .withGroup(Optional.ofNullable(r.getGroup()).orElse(DEFAULT_GATEWAY_GROUP))
+                                    .withKind(Optional.ofNullable(r.getKind()).orElse(DEFAULT_GATEWAY_KIND));
+
+                            Optional.ofNullable(r.getNamespace()).ifPresent(builder::withNamespace);
+                            Optional.ofNullable(r.getSectionName()).ifPresent(builder::withSectionName);
+                            Optional.ofNullable(r.getPort()).ifPresent(builder::withPort);
+
+                            return builder.build();
+                        })
                 .collect(Collectors.toList());
     }
 
-    static String substitute(String s, String name, String namespace) {
-        /* reuse IngressUtils NAME_PTN/NAMESPACE_PTN */
+    private static void setOwnerReference(HasMetadata owner, List<HasMetadata> resources) {
+        final OwnerReference ownerReference =
+                new OwnerReferenceBuilder()
+                        .withName(owner.getMetadata().getName())
+                        .withApiVersion(owner.getApiVersion())
+                        .withUid(owner.getMetadata().getUid())
+                        .withKind(owner.getKind())
+                        .withController(true)
+                        .withBlockOwnerDeletion(true)
+                        .build();
+        resources.forEach(
+                resource ->
+                        resource.getMetadata()
+                                .setOwnerReferences(Collections.singletonList(ownerReference)));
+    }
+
+    public static String substitute(String template, String name, String namespace) {
+        if (template == null) {
+            return null;
+        }
+        String s = NAME_PTN.matcher(template).replaceAll(name);
+        return NAMESPACE_PTN.matcher(s).replaceAll(namespace);
     }
 
     public static boolean isGatewayApiAvailable(KubernetesClient client) {
-        return client.supports(HTTPRoute.class);
+        try {
+            return client.supports(HTTPRoute.class);
+        } catch (Exception e) {
+            log.warn("Failed to check Gateway API HTTPRoute availability", e);
+            return false;
+        }
     }
 }

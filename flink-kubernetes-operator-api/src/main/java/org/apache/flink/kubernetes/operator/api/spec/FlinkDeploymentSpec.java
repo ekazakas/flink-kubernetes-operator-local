@@ -29,6 +29,8 @@ import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 import lombok.experimental.SuperBuilder;
+import org.apache.flink.kubernetes.operator.api.diff.DiffType;
+import org.apache.flink.kubernetes.operator.api.diff.SpecDiff;
 
 import javax.annotation.Nullable;
 import java.util.Map;
@@ -60,6 +62,7 @@ public class FlinkDeploymentSpec extends AbstractFlinkSpec {
     private IngressSpec ingress;
 
     /** HTTPRoute specs. */
+    @SpecDiff(DiffType.IGNORE)
     @Nullable
     private HttpRouteSpec httpRoute;
 

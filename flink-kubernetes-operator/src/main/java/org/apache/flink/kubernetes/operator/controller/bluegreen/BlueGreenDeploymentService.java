@@ -31,7 +31,6 @@ import org.apache.flink.kubernetes.operator.api.status.SnapshotTriggerType;
 import org.apache.flink.kubernetes.operator.config.KubernetesOperatorConfigOptions;
 import org.apache.flink.kubernetes.operator.controller.FlinkBlueGreenDeployments;
 import org.apache.flink.kubernetes.operator.controller.FlinkResourceContext;
-import org.apache.flink.kubernetes.operator.utils.HttpRouteUtils;
 import org.apache.flink.kubernetes.operator.utils.IngressUtils;
 import org.apache.flink.kubernetes.operator.utils.bluegreen.BlueGreenUtils;
 import org.apache.flink.util.Preconditions;
@@ -738,7 +737,6 @@ public class BlueGreenDeploymentService {
         resetTransitionMarkers(context.getDeploymentStatus());
 
         updateBlueGreenIngress(context, nextState);
-        updateBlueGreenHttpRoute(context, nextState);
 
         // Finalize status and reschedule immediately so any pending spec changes
         // (e.g., suspend requested during transition) are picked up on next reconcile
@@ -778,17 +776,6 @@ public class BlueGreenDeploymentService {
         LOG.info(
                 "Successfully reconciled ingress for active deployment: {}",
                 activeDeployment.getMetadata().getName());
-
-        HttpRouteUtils.reconcileBlueGreenHttpRoute(
-                context,
-                true,
-                activeDeployment,
-                flinkResourceContext.getDeployConfig(activeDeployment.getSpec()),
-                context.getJosdkContext());
-
-        LOG.info(
-                "Successfully reconciled HTTP route for active deployment: {}",
-                activeDeployment.getMetadata().getName());
     }
 
     /**
@@ -822,33 +809,6 @@ public class BlueGreenDeploymentService {
         IngressUtils.reconcileBlueGreenIngress(
                 blueGreenContext,
                 flinkResourceContext.getOperatorConfig().isManageIngress(),
-                activeDeployment,
-                flinkResourceContext.getDeployConfig(activeDeployment.getSpec()),
-                blueGreenContext.getJosdkContext());
-    }
-
-    public void updateBlueGreenHttpRoute(
-            BlueGreenContext blueGreenContext, FlinkBlueGreenDeploymentState nextState) {
-        FlinkDeployment activeDeployment;
-        switch (nextState) {
-            case ACTIVE_BLUE:
-                activeDeployment = blueGreenContext.getBlueDeployment();
-                break;
-            case ACTIVE_GREEN:
-                activeDeployment = blueGreenContext.getGreenDeployment();
-                break;
-            default:
-                return;
-        }
-
-        var flinkResourceContext =
-                blueGreenContext
-                        .getCtxFactory()
-                        .getResourceContext(activeDeployment, blueGreenContext.getJosdkContext());
-
-        HttpRouteUtils.reconcileBlueGreenHttpRoute(
-                blueGreenContext,
-                true,
                 activeDeployment,
                 flinkResourceContext.getDeployConfig(activeDeployment.getSpec()),
                 blueGreenContext.getJosdkContext());
