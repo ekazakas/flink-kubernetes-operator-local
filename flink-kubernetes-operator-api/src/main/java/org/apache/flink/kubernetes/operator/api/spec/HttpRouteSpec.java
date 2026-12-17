@@ -26,9 +26,6 @@ public class HttpRouteSpec {
     /** Gateway API parent references. */
     private List<ParentReference> parentRefs;
 
-    /** GatewayClass controller name */
-    private String controllerName;
-
     /** Hostnames for the route. Supports {{name}} and {{namespace}} placeholders. */
     private List<String> hostnames;
 
