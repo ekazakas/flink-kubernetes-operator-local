@@ -167,6 +167,7 @@ rules:
       - update
       - patch
       - delete
+{{- if .Values.rbac.httpRouteRule.create }}
   - apiGroups:
       - gateway.networking.k8s.io
     resources:
@@ -179,6 +180,7 @@ rules:
       - update
       - patch
       - delete
+{{- end }}
   - apiGroups:
       - coordination.k8s.io
     resources:
