@@ -17,6 +17,7 @@
 
 package org.apache.flink.kubernetes.operator.utils;
 
+import io.fabric8.kubernetes.api.model.gatewayapi.v1.HTTPRoute;
 import org.apache.flink.kubernetes.operator.api.AbstractFlinkResource;
 import org.apache.flink.kubernetes.operator.api.CrdConstants;
 import org.apache.flink.kubernetes.operator.api.FlinkBlueGreenDeployment;
@@ -54,6 +55,7 @@ import static org.apache.flink.kubernetes.operator.utils.IngressUtils.ingressInN
 public class EventSourceUtils {
 
     public static final String LABEL_COMPONENT_INGRESS = "ingress";
+    public static final String LABEL_COMPONENT_HTTPROUTE = "httproute";
 
     private static final String FLINK_DEPLOYMENT_IDX = FlinkDeploymentController.class.getName();
     private static final String FLINK_SESSIONJOB_IDX = FlinkSessionJobController.class.getName();
@@ -123,6 +125,23 @@ public class EventSourceUtils {
 
         var configuration =
                 InformerEventSourceConfiguration.from(ingressClass, FlinkDeployment.class)
+                        .withLabelSelector(labelSelector)
+                        .withNamespacesInheritedFromController()
+                        .withFollowControllerNamespacesChanges(true)
+                        .build();
+
+        return new InformerEventSource<>(configuration);
+    }
+
+    public static InformerEventSource<HTTPRoute, FlinkDeployment> getHttpRouteInformerEventSource(
+            EventSourceContext<FlinkDeployment> context) {
+        final String labelSelector =
+                Map.of(Constants.LABEL_COMPONENT_KEY, LABEL_COMPONENT_HTTPROUTE).entrySet().stream()
+                        .map(Object::toString)
+                        .collect(Collectors.joining(","));
+
+        var configuration =
+                InformerEventSourceConfiguration.from(HTTPRoute.class, FlinkDeployment.class)
                         .withLabelSelector(labelSelector)
                         .withNamespacesInheritedFromController()
                         .withFollowControllerNamespacesChanges(true)

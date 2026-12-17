@@ -29,7 +29,10 @@ import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 import lombok.experimental.SuperBuilder;
+import org.apache.flink.kubernetes.operator.api.diff.DiffType;
+import org.apache.flink.kubernetes.operator.api.diff.SpecDiff;
 
+import javax.annotation.Nullable;
 import java.util.Map;
 
 /** Spec that describes a Flink application or session cluster deployment. */
@@ -55,7 +58,13 @@ public class FlinkDeploymentSpec extends AbstractFlinkSpec {
     private FlinkVersion flinkVersion;
 
     /** Ingress specs. */
+    @Nullable
     private IngressSpec ingress;
+
+    /** HTTPRoute specs. */
+    @SpecDiff(DiffType.IGNORE)
+    @Nullable
+    private HttpRouteSpec httpRoute;
 
     /**
      * Base pod template for job and task manager pods. Can be overridden by the jobManager and
