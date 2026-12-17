@@ -24,11 +24,7 @@ import org.apache.flink.kubernetes.operator.TestUtils;
 import org.apache.flink.kubernetes.operator.TestingFlinkService;
 import org.apache.flink.kubernetes.operator.api.FlinkDeployment;
 import org.apache.flink.kubernetes.operator.api.lifecycle.ResourceLifecycleState;
-import org.apache.flink.kubernetes.operator.api.spec.FlinkDeploymentSpec;
-import org.apache.flink.kubernetes.operator.api.spec.FlinkVersion;
-import org.apache.flink.kubernetes.operator.api.spec.IngressSpec;
-import org.apache.flink.kubernetes.operator.api.spec.JobState;
-import org.apache.flink.kubernetes.operator.api.spec.UpgradeMode;
+import org.apache.flink.kubernetes.operator.api.spec.*;
 import org.apache.flink.kubernetes.operator.api.status.FlinkDeploymentReconciliationStatus;
 import org.apache.flink.kubernetes.operator.api.status.JobManagerDeploymentStatus;
 import org.apache.flink.kubernetes.operator.api.status.JobStatus;
@@ -40,6 +36,7 @@ import org.apache.flink.kubernetes.operator.reconciler.ReconciliationUtils;
 import org.apache.flink.kubernetes.operator.reconciler.deployment.AbstractFlinkResourceReconciler;
 import org.apache.flink.kubernetes.operator.utils.EventRecorder;
 import org.apache.flink.kubernetes.operator.utils.FlinkUtils;
+import org.apache.flink.kubernetes.operator.utils.HttpRouteUtils;
 import org.apache.flink.kubernetes.operator.utils.IngressUtils;
 import org.apache.flink.runtime.client.JobStatusMessage;
 import org.apache.flink.util.SerializedThrowable;
@@ -47,6 +44,9 @@ import org.apache.flink.util.SerializedThrowable;
 import io.fabric8.kubernetes.api.model.Event;
 import io.fabric8.kubernetes.api.model.EventBuilder;
 import io.fabric8.kubernetes.api.model.HasMetadata;
+import io.fabric8.kubernetes.api.model.gatewayapi.v1.HTTPRoute;
+import io.fabric8.kubernetes.api.model.gatewayapi.v1.ParentReference;
+import io.fabric8.kubernetes.api.model.gatewayapi.v1.ParentReferenceBuilder;
 import io.fabric8.kubernetes.api.model.networking.v1.Ingress;
 import io.fabric8.kubernetes.api.model.networking.v1.IngressRule;
 import io.fabric8.kubernetes.client.KubernetesClient;
@@ -62,6 +62,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -1189,6 +1190,85 @@ public class FlinkDeploymentControllerTest {
                         .getHost());
         assertThat(ingress.getMetadata().getOwnerReferences()).hasSize(1);
         assertThat(ingress.getMetadata().getOwnerReferences().get(0).getKind())
+                .isEqualTo(FlinkDeployment.class.getSimpleName());
+    }
+
+    @Test
+    public void testHttpRouteLifeCycle() throws Exception {
+        FlinkDeployment appNoRoute = TestUtils.buildApplicationCluster();
+        testController.reconcile(appNoRoute, context);
+        // deploy without httpRoute
+        assertNull(
+                kubernetesClient
+                        .resources(HTTPRoute.class)
+                        .inNamespace(appNoRoute.getMetadata().getNamespace())
+                        .withName(appNoRoute.getMetadata().getName())
+                        .get());
+
+        // deploy with httpRoute
+        FlinkDeployment appWithRoute = TestUtils.buildApplicationCluster();
+        ParentReference parentRef =
+                new ParentReferenceBuilder().withName("my-gateway").build();
+        HttpRouteSpec routeSpec =
+                HttpRouteSpec.builder()
+                        .parentRefs(List.of(parentRef))
+                        .hostnames(List.of("{{name}}.{{namespace}}.example.com"))
+                        .pathPrefix("/{{namespace}}/{{name}}")
+                        .rewritePrefix(true)
+                        .build();
+        appWithRoute.getSpec().setHttpRoute(routeSpec);
+        testController.reconcile(appWithRoute, context);
+        testController.reconcile(appWithRoute, context);
+
+        HTTPRoute route =
+                kubernetesClient
+                        .resources(HTTPRoute.class)
+                        .inNamespace(appWithRoute.getMetadata().getNamespace())
+                        .withName(appWithRoute.getMetadata().getName())
+                        .get();
+        Assertions.assertNotNull(route);
+
+        String expectedHost =
+                HttpRouteUtils.substitute(
+                        "{{name}}.{{namespace}}.example.com",
+                        appWithRoute.getMetadata().getName(),
+                        appWithRoute.getMetadata().getNamespace());
+        Assertions.assertEquals(expectedHost, route.getSpec().getHostnames().get(0));
+
+        String expectedPath =
+                HttpRouteUtils.substitute(
+                        "/{{namespace}}/{{name}}",
+                        appWithRoute.getMetadata().getName(),
+                        appWithRoute.getMetadata().getNamespace());
+        Assertions.assertEquals(
+                expectedPath,
+                route.getSpec().getRules().get(0).getMatches().get(0).getPath().getValue());
+
+        // update with new httpRoute (in-place route update)
+        routeSpec =
+                HttpRouteSpec.builder()
+                        .parentRefs(List.of(parentRef))
+                        .hostnames(List.of("{{name}}.{{namespace}}.foo.bar"))
+                        .build();
+        appWithRoute.getSpec().setHttpRoute(routeSpec);
+        testController.reconcile(appWithRoute, context);
+        testController.reconcile(appWithRoute, context);
+
+        route =
+                kubernetesClient
+                        .resources(HTTPRoute.class)
+                        .inNamespace(appWithRoute.getMetadata().getNamespace())
+                        .withName(appWithRoute.getMetadata().getName())
+                        .get();
+        Assertions.assertNotNull(route);
+        expectedHost =
+                HttpRouteUtils.substitute(
+                        "{{name}}.{{namespace}}.foo.bar",
+                        appWithRoute.getMetadata().getName(),
+                        appWithRoute.getMetadata().getNamespace());
+        Assertions.assertEquals(expectedHost, route.getSpec().getHostnames().get(0));
+        assertThat(route.getMetadata().getOwnerReferences()).hasSize(1);
+        assertThat(route.getMetadata().getOwnerReferences().get(0).getKind())
                 .isEqualTo(FlinkDeployment.class.getSimpleName());
     }
 

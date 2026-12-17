@@ -34,6 +34,7 @@ import org.apache.flink.kubernetes.operator.api.FlinkStateSnapshot;
 import org.apache.flink.kubernetes.operator.api.spec.CheckpointSpec;
 import org.apache.flink.kubernetes.operator.api.spec.FlinkDeploymentSpec;
 import org.apache.flink.kubernetes.operator.api.spec.FlinkVersion;
+import org.apache.flink.kubernetes.operator.api.spec.HttpRouteSpec;
 import org.apache.flink.kubernetes.operator.api.spec.IngressSpec;
 import org.apache.flink.kubernetes.operator.api.spec.JobKind;
 import org.apache.flink.kubernetes.operator.api.spec.JobReference;
@@ -55,6 +56,7 @@ import org.apache.flink.kubernetes.utils.Constants;
 
 import io.fabric8.kubernetes.api.model.Quantity;
 import io.fabric8.kubernetes.api.model.ResourceRequirementsBuilder;
+import io.fabric8.kubernetes.api.model.gatewayapi.v1.ParentReferenceBuilder;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -257,6 +259,46 @@ public class DefaultValidatorTest {
                                 .setIngress(
                                         IngressSpec.builder()
                                                 .template("example.com/{{namespace}}/{{name}}")
+                                                .build()));
+
+        testError(
+                dep -> dep.getSpec().setHttpRoute(new HttpRouteSpec()),
+                "HTTPRoute parentRefs must not be empty if httpRoute is defined.");
+
+        testError(
+                dep ->
+                        dep.getSpec()
+                                .setHttpRoute(
+                                        HttpRouteSpec.builder()
+                                                .parentRefs(Collections.emptyList())
+                                                .build()),
+                "HTTPRoute parentRefs must not be empty if httpRoute is defined.");
+
+        testError(
+                dep ->
+                        dep.getSpec()
+                                .setHttpRoute(
+                                        HttpRouteSpec.builder()
+                                                .parentRefs(
+                                                        List.of(
+                                                                new ParentReferenceBuilder()
+                                                                        .withName("")
+                                                                        .build()))
+                                                .build()),
+                "HTTPRoute parentRefs requires a valid Gateway name.");
+
+        testSuccess(
+                dep ->
+                        dep.getSpec()
+                                .setHttpRoute(
+                                        HttpRouteSpec.builder()
+                                                .parentRefs(
+                                                        List.of(
+                                                                new ParentReferenceBuilder()
+                                                                        .withName("gateway")
+                                                                        .build()))
+                                                .hostnames(List.of("{{name}}.{{namespace}}.example.com"))
+                                                .pathPrefix("/jobs/{{name}}")
                                                 .build()));
 
         testError(
