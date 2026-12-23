@@ -24,7 +24,12 @@ import org.apache.flink.kubernetes.operator.TestUtils;
 import org.apache.flink.kubernetes.operator.TestingFlinkService;
 import org.apache.flink.kubernetes.operator.api.FlinkDeployment;
 import org.apache.flink.kubernetes.operator.api.lifecycle.ResourceLifecycleState;
-import org.apache.flink.kubernetes.operator.api.spec.*;
+import org.apache.flink.kubernetes.operator.api.spec.FlinkDeploymentSpec;
+import org.apache.flink.kubernetes.operator.api.spec.FlinkVersion;
+import org.apache.flink.kubernetes.operator.api.spec.HttpRouteSpec;
+import org.apache.flink.kubernetes.operator.api.spec.IngressSpec;
+import org.apache.flink.kubernetes.operator.api.spec.JobState;
+import org.apache.flink.kubernetes.operator.api.spec.UpgradeMode;
 import org.apache.flink.kubernetes.operator.api.status.FlinkDeploymentReconciliationStatus;
 import org.apache.flink.kubernetes.operator.api.status.JobManagerDeploymentStatus;
 import org.apache.flink.kubernetes.operator.api.status.JobStatus;
@@ -70,6 +75,7 @@ import java.util.stream.Collectors;
 import static org.apache.flink.kubernetes.operator.TestUtils.MAX_RECONCILE_TIMES;
 import static org.apache.flink.kubernetes.operator.config.KubernetesOperatorConfigOptions.OPERATOR_JOB_UPGRADE_LAST_STATE_CANCEL_JOB;
 import static org.apache.flink.kubernetes.operator.config.KubernetesOperatorConfigOptions.OPERATOR_JOB_UPGRADE_LAST_STATE_FALLBACK_ENABLED;
+import static org.apache.flink.kubernetes.operator.config.KubernetesOperatorConfigOptions.OPERATOR_MANAGE_HTTPROUTE;
 import static org.apache.flink.kubernetes.operator.config.KubernetesOperatorConfigOptions.SNAPSHOT_RESOURCE_ENABLED;
 import static org.apache.flink.kubernetes.operator.utils.EventRecorder.Reason.ValidationError;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -1195,81 +1201,87 @@ public class FlinkDeploymentControllerTest {
 
     @Test
     public void testHttpRouteLifeCycle() throws Exception {
-        FlinkDeployment appNoRoute = TestUtils.buildApplicationCluster();
-        testController.reconcile(appNoRoute, context);
-        // deploy without httpRoute
-        assertNull(
-                kubernetesClient
-                        .resources(HTTPRoute.class)
-                        .inNamespace(appNoRoute.getMetadata().getNamespace())
-                        .withName(appNoRoute.getMetadata().getName())
-                        .get());
+        try (var httpRouteConfigManager =
+                new FlinkConfigManager(
+                        Configuration.fromMap(Map.of(OPERATOR_MANAGE_HTTPROUTE.key(), "true")))) {
+            TestingFlinkDeploymentController httpRouteController =
+                    new TestingFlinkDeploymentController(httpRouteConfigManager, flinkService);
 
-        // deploy with httpRoute
-        FlinkDeployment appWithRoute = TestUtils.buildApplicationCluster();
-        ParentReference parentRef =
-                new ParentReferenceBuilder().withName("my-gateway").build();
-        HttpRouteSpec routeSpec =
-                HttpRouteSpec.builder()
-                        .parentRefs(List.of(parentRef))
-                        .hostnames(List.of("{{name}}.{{namespace}}.example.com"))
-                        .pathPrefix("/{{namespace}}/{{name}}")
-                        .rewritePrefix(true)
-                        .build();
-        appWithRoute.getSpec().setHttpRoute(routeSpec);
-        testController.reconcile(appWithRoute, context);
-        testController.reconcile(appWithRoute, context);
+            FlinkDeployment appNoRoute = TestUtils.buildApplicationCluster();
+            httpRouteController.reconcile(appNoRoute, context);
+            // deploy without httpRoute
+            assertNull(
+                    kubernetesClient
+                            .resources(HTTPRoute.class)
+                            .inNamespace(appNoRoute.getMetadata().getNamespace())
+                            .withName(appNoRoute.getMetadata().getName())
+                            .get());
 
-        HTTPRoute route =
-                kubernetesClient
-                        .resources(HTTPRoute.class)
-                        .inNamespace(appWithRoute.getMetadata().getNamespace())
-                        .withName(appWithRoute.getMetadata().getName())
-                        .get();
-        Assertions.assertNotNull(route);
+            // deploy with httpRoute
+            FlinkDeployment appWithRoute = TestUtils.buildApplicationCluster();
+            ParentReference parentRef = new ParentReferenceBuilder().withName("my-gateway").build();
+            HttpRouteSpec routeSpec =
+                    HttpRouteSpec.builder()
+                            .parentRefs(List.of(parentRef))
+                            .hostnames(List.of("{{name}}.{{namespace}}.example.com"))
+                            .pathPrefix("/{{namespace}}/{{name}}")
+                            .rewritePrefix(true)
+                            .build();
+            appWithRoute.getSpec().setHttpRoute(routeSpec);
+            httpRouteController.reconcile(appWithRoute, context);
+            httpRouteController.reconcile(appWithRoute, context);
 
-        String expectedHost =
-                HttpRouteUtils.substitute(
-                        "{{name}}.{{namespace}}.example.com",
-                        appWithRoute.getMetadata().getName(),
-                        appWithRoute.getMetadata().getNamespace());
-        Assertions.assertEquals(expectedHost, route.getSpec().getHostnames().get(0));
+            HTTPRoute route =
+                    kubernetesClient
+                            .resources(HTTPRoute.class)
+                            .inNamespace(appWithRoute.getMetadata().getNamespace())
+                            .withName(appWithRoute.getMetadata().getName())
+                            .get();
+            Assertions.assertNotNull(route);
 
-        String expectedPath =
-                HttpRouteUtils.substitute(
-                        "/{{namespace}}/{{name}}",
-                        appWithRoute.getMetadata().getName(),
-                        appWithRoute.getMetadata().getNamespace());
-        Assertions.assertEquals(
-                expectedPath,
-                route.getSpec().getRules().get(0).getMatches().get(0).getPath().getValue());
+            String expectedHost =
+                    HttpRouteUtils.substitute(
+                            "{{name}}.{{namespace}}.example.com",
+                            appWithRoute.getMetadata().getName(),
+                            appWithRoute.getMetadata().getNamespace());
+            Assertions.assertEquals(expectedHost, route.getSpec().getHostnames().get(0));
 
-        // update with new httpRoute (in-place route update)
-        routeSpec =
-                HttpRouteSpec.builder()
-                        .parentRefs(List.of(parentRef))
-                        .hostnames(List.of("{{name}}.{{namespace}}.foo.bar"))
-                        .build();
-        appWithRoute.getSpec().setHttpRoute(routeSpec);
-        testController.reconcile(appWithRoute, context);
-        testController.reconcile(appWithRoute, context);
+            String expectedPath =
+                    HttpRouteUtils.substitute(
+                            "/{{namespace}}/{{name}}",
+                            appWithRoute.getMetadata().getName(),
+                            appWithRoute.getMetadata().getNamespace());
+            Assertions.assertEquals(
+                    expectedPath,
+                    route.getSpec().getRules().get(0).getMatches().get(0).getPath().getValue());
 
-        route =
-                kubernetesClient
-                        .resources(HTTPRoute.class)
-                        .inNamespace(appWithRoute.getMetadata().getNamespace())
-                        .withName(appWithRoute.getMetadata().getName())
-                        .get();
-        Assertions.assertNotNull(route);
-        expectedHost =
-                HttpRouteUtils.substitute(
-                        "{{name}}.{{namespace}}.foo.bar",
-                        appWithRoute.getMetadata().getName(),
-                        appWithRoute.getMetadata().getNamespace());
-        Assertions.assertEquals(expectedHost, route.getSpec().getHostnames().get(0));
-        assertThat(route.getMetadata().getOwnerReferences()).hasSize(1);
-        assertThat(route.getMetadata().getOwnerReferences().get(0).getKind())
-                .isEqualTo(FlinkDeployment.class.getSimpleName());
+            // update with new httpRoute (in-place route update)
+            routeSpec =
+                    HttpRouteSpec.builder()
+                            .parentRefs(List.of(parentRef))
+                            .hostnames(List.of("{{name}}.{{namespace}}.foo.bar"))
+                            .build();
+            appWithRoute.getSpec().setHttpRoute(routeSpec);
+            httpRouteController.reconcile(appWithRoute, context);
+            httpRouteController.reconcile(appWithRoute, context);
+
+            route =
+                    kubernetesClient
+                            .resources(HTTPRoute.class)
+                            .inNamespace(appWithRoute.getMetadata().getNamespace())
+                            .withName(appWithRoute.getMetadata().getName())
+                            .get();
+            Assertions.assertNotNull(route);
+            expectedHost =
+                    HttpRouteUtils.substitute(
+                            "{{name}}.{{namespace}}.foo.bar",
+                            appWithRoute.getMetadata().getName(),
+                            appWithRoute.getMetadata().getNamespace());
+            Assertions.assertEquals(expectedHost, route.getSpec().getHostnames().get(0));
+            assertThat(route.getMetadata().getOwnerReferences()).hasSize(1);
+            assertThat(route.getMetadata().getOwnerReferences().get(0).getKind())
+                    .isEqualTo(FlinkDeployment.class.getSimpleName());
+        }
     }
 
     @Test

@@ -297,7 +297,9 @@ public class DefaultValidatorTest {
                                                                 new ParentReferenceBuilder()
                                                                         .withName("gateway")
                                                                         .build()))
-                                                .hostnames(List.of("{{name}}.{{namespace}}.example.com"))
+                                                .hostnames(
+                                                        List.of(
+                                                                "{{name}}.{{namespace}}.example.com"))
                                                 .pathPrefix("/jobs/{{name}}")
                                                 .build()));
 

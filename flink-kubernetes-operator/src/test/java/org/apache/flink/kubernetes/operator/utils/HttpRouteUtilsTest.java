@@ -18,13 +18,6 @@
 
 package org.apache.flink.kubernetes.operator.utils;
 
-import io.fabric8.kubernetes.api.model.Event;
-import io.fabric8.kubernetes.api.model.gatewayapi.v1.HTTPRoute;
-import io.fabric8.kubernetes.api.model.gatewayapi.v1.HTTPRouteBuilder;
-import io.fabric8.kubernetes.api.model.gatewayapi.v1.ParentReference;
-import io.fabric8.kubernetes.api.model.gatewayapi.v1.ParentReferenceBuilder;
-import io.fabric8.kubernetes.client.KubernetesClient;
-import io.fabric8.kubernetes.client.server.mock.EnableKubernetesMockClient;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.kubernetes.operator.TestUtils;
 import org.apache.flink.kubernetes.operator.api.FlinkDeployment;
@@ -33,18 +26,28 @@ import org.apache.flink.kubernetes.operator.config.FlinkConfigManager;
 import org.apache.flink.kubernetes.operator.controller.FlinkDeploymentContext;
 import org.apache.flink.kubernetes.operator.controller.FlinkResourceContext;
 import org.apache.flink.kubernetes.utils.Constants;
+
+import io.fabric8.kubernetes.api.model.Event;
+import io.fabric8.kubernetes.api.model.gatewayapi.v1.HTTPRoute;
+import io.fabric8.kubernetes.api.model.gatewayapi.v1.HTTPRouteBuilder;
+import io.fabric8.kubernetes.api.model.gatewayapi.v1.ParentReference;
+import io.fabric8.kubernetes.api.model.gatewayapi.v1.ParentReferenceBuilder;
+import io.fabric8.kubernetes.client.KubernetesClient;
+import io.fabric8.kubernetes.client.server.mock.EnableKubernetesMockClient;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.apache.flink.kubernetes.operator.config.KubernetesOperatorConfigOptions.OPERATOR_MANAGE_HTTPROUTE;
 import static org.apache.flink.kubernetes.operator.utils.EventSourceUtils.LABEL_COMPONENT_HTTPROUTE;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Test class for {@link HttpRouteUtils}. */
 @EnableKubernetesMockClient(crud = true)
@@ -55,14 +58,10 @@ class HttpRouteUtilsTest {
     TestingJosdkContext<FlinkDeployment> testingJosdkContext;
 
     private FlinkResourceContext<?> createResourceContext(FlinkDeployment appCluster) {
-        testingJosdkContext = new TestingJosdkContext<>(client);
-        return new FlinkDeploymentContext(
+        return createResourceContext(
                 appCluster,
-                testingJosdkContext,
-                null,
-                new FlinkConfigManager(Configuration.fromMap(new HashMap<>())),
-                null,
-                null);
+                new FlinkConfigManager(
+                        Configuration.fromMap(Map.of(OPERATOR_MANAGE_HTTPROUTE.key(), "true"))));
     }
 
     private FlinkResourceContext<?> createResourceContext(
@@ -90,8 +89,7 @@ class HttpRouteUtilsTest {
                         .get());
 
         // host based routing
-        ParentReference parentRef =
-                new ParentReferenceBuilder().withName("my-gateway").build();
+        ParentReference parentRef = new ParentReferenceBuilder().withName("my-gateway").build();
         HttpRouteSpec.HttpRouteSpecBuilder builder = HttpRouteSpec.builder();
         builder.parentRefs(List.of(parentRef));
         builder.hostnames(List.of("{{name}}.{{namespace}}.example.com"));
@@ -114,7 +112,8 @@ class HttpRouteUtilsTest {
                         + ".example.com",
                 route.getSpec().getHostnames().get(0));
         assertEquals(1, route.getSpec().getRules().size());
-        assertEquals("/", route.getSpec().getRules().get(0).getMatches().get(0).getPath().getValue());
+        assertEquals(
+                "/", route.getSpec().getRules().get(0).getMatches().get(0).getPath().getValue());
         assertTrue(
                 route.getSpec().getRules().get(0).getFilters() == null
                         || route.getSpec().getRules().get(0).getFilters().isEmpty());
@@ -137,7 +136,8 @@ class HttpRouteUtilsTest {
                         .withName(appCluster.getMetadata().getName())
                         .get();
         assertNotNull(route);
-        assertTrue(route.getSpec().getHostnames() == null || route.getSpec().getHostnames().isEmpty());
+        assertTrue(
+                route.getSpec().getHostnames() == null || route.getSpec().getHostnames().isEmpty());
         assertEquals(
                 "/"
                         + appCluster.getMetadata().getNamespace()
@@ -243,8 +243,7 @@ class HttpRouteUtilsTest {
 
         client.resources(HTTPRoute.class).resource(route).create();
         var context = createResourceContext(appCluster);
-        testingJosdkContext.setSecondaryResources(
-                Map.of(HTTPRoute.class, List.of(route)));
+        testingJosdkContext.setSecondaryResources(Map.of(HTTPRoute.class, List.of(route)));
 
         HttpRouteUtils.reconcileHttpRoute(context, appCluster.getSpec(), null, client, null);
 
@@ -288,7 +287,6 @@ class HttpRouteUtilsTest {
         assertThat(route).isNull();
         assertThat(events).hasSize(1);
         assertEquals(
-                HttpRouteUtils.HTTPROUTE_MANAGEMENT_OFF_BUT_SPEC_SET,
-                events.get(0).getMessage());
+                HttpRouteUtils.HTTPROUTE_MANAGEMENT_OFF_BUT_SPEC_SET, events.get(0).getMessage());
     }
 }

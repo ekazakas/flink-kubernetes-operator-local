@@ -18,28 +18,32 @@
 
 package org.apache.flink.kubernetes.operator.utils;
 
-import io.fabric8.kubernetes.api.model.ObjectMeta;
-import io.fabric8.kubernetes.api.model.OwnerReference;
-import io.fabric8.kubernetes.api.model.OwnerReferenceBuilder;
-import io.fabric8.kubernetes.client.dsl.NonDeletingOperation;
-import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.RestOptions;
 import org.apache.flink.kubernetes.operator.api.spec.FlinkDeploymentSpec;
 import org.apache.flink.kubernetes.operator.api.spec.HttpRouteSpec;
 import org.apache.flink.kubernetes.operator.controller.FlinkResourceContext;
+import org.apache.flink.kubernetes.utils.Constants;
+
+import io.fabric8.kubernetes.api.model.HasMetadata;
+import io.fabric8.kubernetes.api.model.ObjectMeta;
+import io.fabric8.kubernetes.api.model.OwnerReference;
+import io.fabric8.kubernetes.api.model.OwnerReferenceBuilder;
 import io.fabric8.kubernetes.api.model.gatewayapi.v1.HTTPRoute;
 import io.fabric8.kubernetes.api.model.gatewayapi.v1.HTTPRouteBuilder;
 import io.fabric8.kubernetes.api.model.gatewayapi.v1.HTTPRouteRuleBuilder;
 import io.fabric8.kubernetes.api.model.gatewayapi.v1.ParentReference;
 import io.fabric8.kubernetes.api.model.gatewayapi.v1.ParentReferenceBuilder;
-
-import io.fabric8.kubernetes.api.model.HasMetadata;
 import io.fabric8.kubernetes.client.KubernetesClient;
-import org.apache.flink.kubernetes.utils.Constants;
+import io.fabric8.kubernetes.client.dsl.NonDeletingOperation;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 
-import java.util.*;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static org.apache.flink.kubernetes.operator.utils.EventSourceUtils.LABEL_COMPONENT_HTTPROUTE;
@@ -179,13 +183,19 @@ public class HttpRouteUtils {
         return refs.stream()
                 .map(
                         r -> {
-                            var builder = new ParentReferenceBuilder()
-                                    .withName(r.getName())
-                                    .withGroup(Optional.ofNullable(r.getGroup()).orElse(DEFAULT_GATEWAY_GROUP))
-                                    .withKind(Optional.ofNullable(r.getKind()).orElse(DEFAULT_GATEWAY_KIND));
+                            var builder =
+                                    new ParentReferenceBuilder()
+                                            .withName(r.getName())
+                                            .withGroup(
+                                                    Optional.ofNullable(r.getGroup())
+                                                            .orElse(DEFAULT_GATEWAY_GROUP))
+                                            .withKind(
+                                                    Optional.ofNullable(r.getKind())
+                                                            .orElse(DEFAULT_GATEWAY_KIND));
 
                             Optional.ofNullable(r.getNamespace()).ifPresent(builder::withNamespace);
-                            Optional.ofNullable(r.getSectionName()).ifPresent(builder::withSectionName);
+                            Optional.ofNullable(r.getSectionName())
+                                    .ifPresent(builder::withSectionName);
                             Optional.ofNullable(r.getPort()).ifPresent(builder::withPort);
 
                             return builder.build();

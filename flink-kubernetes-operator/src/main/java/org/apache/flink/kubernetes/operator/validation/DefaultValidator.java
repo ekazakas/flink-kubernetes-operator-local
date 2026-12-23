@@ -17,7 +17,6 @@
 
 package org.apache.flink.kubernetes.operator.validation;
 
-import io.fabric8.kubernetes.api.model.gatewayapi.v1.ParentReference;
 import org.apache.flink.annotation.VisibleForTesting;
 import org.apache.flink.autoscaler.config.AutoScalerOptions;
 import org.apache.flink.autoscaler.validation.AutoscalerValidator;
@@ -36,8 +35,8 @@ import org.apache.flink.kubernetes.operator.api.FlinkSessionJob;
 import org.apache.flink.kubernetes.operator.api.FlinkStateSnapshot;
 import org.apache.flink.kubernetes.operator.api.spec.FlinkDeploymentSpec;
 import org.apache.flink.kubernetes.operator.api.spec.FlinkVersion;
-import org.apache.flink.kubernetes.operator.api.spec.IngressSpec;
 import org.apache.flink.kubernetes.operator.api.spec.HttpRouteSpec;
+import org.apache.flink.kubernetes.operator.api.spec.IngressSpec;
 import org.apache.flink.kubernetes.operator.api.spec.JobManagerSpec;
 import org.apache.flink.kubernetes.operator.api.spec.JobSpec;
 import org.apache.flink.kubernetes.operator.api.spec.JobState;
@@ -62,6 +61,7 @@ import org.apache.flink.util.StringUtils;
 
 import io.fabric8.kubernetes.api.model.Quantity;
 import io.fabric8.kubernetes.api.model.ResourceRequirements;
+import io.fabric8.kubernetes.api.model.gatewayapi.v1.ParentReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -213,7 +213,8 @@ public class DefaultValidator implements FlinkResourceValidator {
             return Optional.of("HTTPRoute parentRefs must not be empty if httpRoute is defined.");
         }
         for (ParentReference parentRef : route.getParentRefs()) {
-            if (parentRef == null || org.apache.commons.lang3.StringUtils.isBlank(parentRef.getName())) {
+            if (parentRef == null
+                    || org.apache.commons.lang3.StringUtils.isBlank(parentRef.getName())) {
                 return Optional.of("HTTPRoute parentRefs requires a valid Gateway name.");
             }
         }

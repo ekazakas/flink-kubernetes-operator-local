@@ -20,8 +20,7 @@ package org.apache.flink.kubernetes.operator.utils;
 import java.util.regex.Pattern;
 
 public class RoutingConstants {
-    static final Pattern NAME_PTN =
-            Pattern.compile("\\{\\{name\\}\\}", Pattern.CASE_INSENSITIVE);
+    static final Pattern NAME_PTN = Pattern.compile("\\{\\{name\\}\\}", Pattern.CASE_INSENSITIVE);
     static final Pattern NAMESPACE_PTN =
             Pattern.compile("\\{\\{namespace\\}\\}", Pattern.CASE_INSENSITIVE);
 }

@@ -17,13 +17,14 @@
 
 package org.apache.flink.kubernetes.operator.api.spec;
 
+import org.apache.flink.annotation.Experimental;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.fabric8.kubernetes.api.model.gatewayapi.v1.ParentReference;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import org.apache.flink.annotation.Experimental;
 
 import java.util.List;
 import java.util.Map;
@@ -46,7 +47,10 @@ public class HttpRouteSpec {
     /** Optional path prefix. Defaults to "/". */
     private String pathPrefix;
 
-    /** Whether to rewrite the path prefix to "/" before forwarding. Defaults to true when pathPrefix is not "/". */
+    /**
+     * Whether to rewrite the path prefix to "/" before forwarding. Defaults to true when pathPrefix
+     * is not "/".
+     */
     private Boolean rewritePrefix;
 
     /** Route annotations. */
