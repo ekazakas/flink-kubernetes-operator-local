@@ -316,13 +316,14 @@ class HttpRouteUtilsTest {
         }
 
         var parentRef = new ParentReferenceBuilder().withName("my-gateway").build();
-        HttpRouteSpec routeSpec =
-                HttpRouteSpec.builder()
-                        .parentRefs(List.of(parentRef))
-                        .pathPrefix("/{{namespace}}/{{name}}")
-                        .rewritePrefix(false)
-                        .build();
-        appCluster.getSpec().setHttpRoute(routeSpec);
+        appCluster
+                .getSpec()
+                .setHttpRoute(
+                        HttpRouteSpec.builder()
+                                .parentRefs(List.of(parentRef))
+                                .pathPrefix("/{{namespace}}/{{name}}")
+                                .rewritePrefix(false)
+                                .build());
 
         HttpRouteUtils.reconcileHttpRoute(
                 createResourceContext(appCluster), appCluster.getSpec(), config, client, null);
