@@ -901,7 +901,7 @@ public class KubernetesOperatorConfigOptions {
     public static final ConfigOption<Boolean> OPERATOR_MANAGE_HTTPROUTE =
             operatorConfig("httproute.manage")
                     .booleanType()
-                    .defaultValue(true)
+                    .defaultValue(false)
                     .withDescription(
                             "Feature flag if operator will manage the HTTPRoute resource. If false, no InformerEventSource will be registered for HTTPRoute, and HTTPRoute won't be created.");
 
