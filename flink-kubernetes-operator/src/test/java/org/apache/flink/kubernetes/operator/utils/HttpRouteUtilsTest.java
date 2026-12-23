@@ -30,7 +30,6 @@ import org.apache.flink.kubernetes.utils.Constants;
 import io.fabric8.kubernetes.api.model.Event;
 import io.fabric8.kubernetes.api.model.gatewayapi.v1.HTTPRoute;
 import io.fabric8.kubernetes.api.model.gatewayapi.v1.HTTPRouteBuilder;
-import io.fabric8.kubernetes.api.model.gatewayapi.v1.ParentReference;
 import io.fabric8.kubernetes.api.model.gatewayapi.v1.ParentReferenceBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.server.mock.EnableKubernetesMockClient;
@@ -73,9 +72,10 @@ class HttpRouteUtilsTest {
 
     @Test
     void testHttpRoute() {
-        FlinkDeployment appCluster = TestUtils.buildApplicationCluster();
+        var appCluster = TestUtils.buildApplicationCluster();
         Configuration config;
-        try (FlinkConfigManager configManager = new FlinkConfigManager(new Configuration())) {
+
+        try (var configManager = new FlinkConfigManager(new Configuration())) {
             config = configManager.getDeployConfig(appCluster.getMetadata(), appCluster.getSpec());
         }
 
@@ -89,16 +89,19 @@ class HttpRouteUtilsTest {
                         .get());
 
         // host based routing
-        ParentReference parentRef = new ParentReferenceBuilder().withName("my-gateway").build();
-        HttpRouteSpec.HttpRouteSpecBuilder builder = HttpRouteSpec.builder();
-        builder.parentRefs(List.of(parentRef));
-        builder.hostnames(List.of("{{name}}.{{namespace}}.example.com"));
-        appCluster.getSpec().setHttpRoute(builder.build());
+        var parentRef = new ParentReferenceBuilder().withName("my-gateway").build();
+        appCluster
+                .getSpec()
+                .setHttpRoute(
+                        HttpRouteSpec.builder()
+                                .parentRefs(List.of(parentRef))
+                                .hostnames(List.of("{{name}}.{{namespace}}.example.com"))
+                                .build());
 
         HttpRouteUtils.reconcileHttpRoute(
                 createResourceContext(appCluster), appCluster.getSpec(), config, client, null);
 
-        HTTPRoute route =
+        var route =
                 client.resources(HTTPRoute.class)
                         .inNamespace(appCluster.getMetadata().getNamespace())
                         .withName(appCluster.getMetadata().getName())
@@ -119,13 +122,16 @@ class HttpRouteUtilsTest {
                         || route.getSpec().getRules().get(0).getFilters().isEmpty());
 
         // path based routing
-        builder = HttpRouteSpec.builder();
-        builder.parentRefs(List.of(parentRef));
-        builder.pathPrefix("/{{namespace}}/{{name}}");
-        builder.rewritePrefix(true);
-        builder.annotations(Map.of("custom-anno", "val"));
-        builder.labels(Map.of("custom-label", "val"));
-        appCluster.getSpec().setHttpRoute(builder.build());
+        appCluster
+                .getSpec()
+                .setHttpRoute(
+                        HttpRouteSpec.builder()
+                                .parentRefs(List.of(parentRef))
+                                .pathPrefix("/{{namespace}}/{{name}}")
+                                .rewritePrefix(true)
+                                .annotations(Map.of("custom-anno", "val"))
+                                .labels(Map.of("custom-label", "val"))
+                                .build());
 
         HttpRouteUtils.reconcileHttpRoute(
                 createResourceContext(appCluster), appCluster.getSpec(), config, client, null);
@@ -162,11 +168,14 @@ class HttpRouteUtilsTest {
                 route.getMetadata().getLabels().get(Constants.LABEL_COMPONENT_KEY));
 
         // host + path based routing
-        builder = HttpRouteSpec.builder();
-        builder.parentRefs(List.of(parentRef));
-        builder.hostnames(List.of("example.com"));
-        builder.pathPrefix("/{{namespace}}/{{name}}");
-        appCluster.getSpec().setHttpRoute(builder.build());
+        appCluster
+                .getSpec()
+                .setHttpRoute(
+                        HttpRouteSpec.builder()
+                                .parentRefs(List.of(parentRef))
+                                .hostnames(List.of("example.com"))
+                                .pathPrefix("/{{namespace}}/{{name}}")
+                                .build());
 
         HttpRouteUtils.reconcileHttpRoute(
                 createResourceContext(appCluster), appCluster.getSpec(), config, client, null);
@@ -188,7 +197,7 @@ class HttpRouteUtilsTest {
 
     @Test
     void testParentRefs() {
-        ParentReference parentRef =
+        var parentRef =
                 new ParentReferenceBuilder()
                         .withName("my-gateway")
                         .withNamespace("gw-ns")
@@ -196,9 +205,9 @@ class HttpRouteUtilsTest {
                         .withPort(8443)
                         .build();
 
-        List<ParentReference> resolved = HttpRouteUtils.toParentRefs(List.of(parentRef));
+        var resolved = HttpRouteUtils.toParentRefs(List.of(parentRef));
         assertEquals(1, resolved.size());
-        ParentReference ref = resolved.get(0);
+        var ref = resolved.get(0);
         assertEquals("my-gateway", ref.getName());
         assertEquals("gw-ns", ref.getNamespace());
         assertEquals("https", ref.getSectionName());
@@ -213,8 +222,8 @@ class HttpRouteUtilsTest {
 
     @Test
     void testSubstitute() {
-        String template = "{{name}}.{{namespace}}.example.com";
-        String resolved = HttpRouteUtils.substitute(template, "basic-route", "default");
+        var template = "{{name}}.{{namespace}}.example.com";
+        var resolved = HttpRouteUtils.substitute(template, "basic-route", "default");
         assertEquals("basic-route.default.example.com", resolved);
 
         template = "/{{namespace}}/{{name}}";
@@ -230,10 +239,10 @@ class HttpRouteUtilsTest {
 
     @Test
     void testDeletesHttpRoute() {
-        FlinkDeployment appCluster = TestUtils.buildApplicationCluster();
+        var appCluster = TestUtils.buildApplicationCluster();
         appCluster.getSpec().setHttpRoute(null);
 
-        HTTPRoute route =
+        var route =
                 new HTTPRouteBuilder()
                         .withNewMetadata()
                         .withName(appCluster.getMetadata().getName())
@@ -257,24 +266,31 @@ class HttpRouteUtilsTest {
 
     @Test
     void skipHttpRouteReconciliationIfFeatureFlagOff() {
-        List<Event> events = new ArrayList<>();
-        EventRecorder eventRecorder =
-                new EventRecorder((a, event) -> events.add(event), (a, b) -> {});
-        FlinkDeployment appCluster = TestUtils.buildApplicationCluster();
-        FlinkConfigManager manager =
+        var events = new ArrayList<Event>();
+        var eventRecorder = new EventRecorder((a, event) -> events.add(event), (a, b) -> {});
+        var appCluster = TestUtils.buildApplicationCluster();
+        var manager =
                 new FlinkConfigManager(
                         Configuration.fromMap(Map.of(OPERATOR_MANAGE_HTTPROUTE.key(), "false")));
         var context = createResourceContext(appCluster, manager);
         context.getOperatorConfig();
         Configuration config;
-        try (FlinkConfigManager configManager = new FlinkConfigManager(new Configuration())) {
+
+        try (var configManager = new FlinkConfigManager(new Configuration())) {
             config = configManager.getDeployConfig(appCluster.getMetadata(), appCluster.getSpec());
         }
 
-        HttpRouteSpec.HttpRouteSpecBuilder builder = HttpRouteSpec.builder();
-        builder.parentRefs(List.of(new ParentReferenceBuilder().withName("gw").build()));
-        builder.hostnames(List.of("{{name}}.{{namespace}}.example.com"));
-        appCluster.getSpec().setHttpRoute(builder.build());
+        appCluster
+                .getSpec()
+                .setHttpRoute(
+                        HttpRouteSpec.builder()
+                                .parentRefs(
+                                        List.of(
+                                                new ParentReferenceBuilder()
+                                                        .withName("gw")
+                                                        .build()))
+                                .hostnames(List.of("{{name}}.{{namespace}}.example.com"))
+                                .build());
 
         HttpRouteUtils.reconcileHttpRoute(
                 context, appCluster.getSpec(), config, client, eventRecorder);
@@ -292,13 +308,14 @@ class HttpRouteUtilsTest {
 
     @Test
     void testPathPrefixWithoutRewrite() {
-        FlinkDeployment appCluster = TestUtils.buildApplicationCluster();
+        var appCluster = TestUtils.buildApplicationCluster();
         Configuration config;
-        try (FlinkConfigManager configManager = new FlinkConfigManager(new Configuration())) {
+
+        try (var configManager = new FlinkConfigManager(new Configuration())) {
             config = configManager.getDeployConfig(appCluster.getMetadata(), appCluster.getSpec());
         }
 
-        ParentReference parentRef = new ParentReferenceBuilder().withName("my-gateway").build();
+        var parentRef = new ParentReferenceBuilder().withName("my-gateway").build();
         HttpRouteSpec routeSpec =
                 HttpRouteSpec.builder()
                         .parentRefs(List.of(parentRef))
@@ -310,7 +327,7 @@ class HttpRouteUtilsTest {
         HttpRouteUtils.reconcileHttpRoute(
                 createResourceContext(appCluster), appCluster.getSpec(), config, client, null);
 
-        HTTPRoute route =
+        var route =
                 client.resources(HTTPRoute.class)
                         .inNamespace(appCluster.getMetadata().getNamespace())
                         .withName(appCluster.getMetadata().getName())
