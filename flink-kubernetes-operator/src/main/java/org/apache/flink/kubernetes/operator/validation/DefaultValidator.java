@@ -92,6 +92,8 @@ public class DefaultValidator implements FlinkResourceValidator {
     private static final Set<String> ALLOWED_LOG_CONF_KEYS =
             Set.of(Constants.CONFIG_FILE_LOG4J_NAME, Constants.CONFIG_FILE_LOGBACK_NAME);
 
+    private static final int MIN_PORT = 1, MAX_PORT = 65535;
+
     private final FlinkConfigManager configManager;
     private final AutoscalerValidator autoscalerValidator;
 
@@ -216,8 +218,11 @@ public class DefaultValidator implements FlinkResourceValidator {
                 return Optional.of("HTTPRoute parentRefs requires a valid Gateway name.");
             }
             if (parentRef.getPort() != null
-                    && (parentRef.getPort() < 1 || parentRef.getPort() > 65535)) {
-                return Optional.of("HTTPRoute parentRefs port must be between 1 and 65535.");
+                    && (parentRef.getPort() < MIN_PORT || parentRef.getPort() > MAX_PORT)) {
+                return Optional.of(
+                        String.format(
+                                "HTTPRoute parentRefs port must be between %d and %d.",
+                                MIN_PORT, MAX_PORT));
             }
         }
         if (route.getHostnames() != null) {
