@@ -26,12 +26,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.RestOptions;
-import org.apache.flink.kubernetes.operator.api.FlinkBlueGreenDeployment;
-import org.apache.flink.kubernetes.operator.api.FlinkDeployment;
 import org.apache.flink.kubernetes.operator.api.spec.FlinkDeploymentSpec;
 import org.apache.flink.kubernetes.operator.api.spec.HttpRouteSpec;
 import org.apache.flink.kubernetes.operator.controller.FlinkResourceContext;
-import org.apache.flink.kubernetes.operator.controller.bluegreen.BlueGreenContext;
 import io.fabric8.kubernetes.api.model.gatewayapi.v1.HTTPRoute;
 import io.fabric8.kubernetes.api.model.gatewayapi.v1.HTTPRouteBuilder;
 import io.fabric8.kubernetes.api.model.gatewayapi.v1.HTTPRouteRuleBuilder;
@@ -40,11 +37,9 @@ import io.fabric8.kubernetes.api.model.gatewayapi.v1.ParentReferenceBuilder;
 
 import io.fabric8.kubernetes.api.model.HasMetadata;
 import io.fabric8.kubernetes.client.KubernetesClient;
-import io.javaoperatorsdk.operator.api.reconciler.Context;
 import org.apache.flink.kubernetes.utils.Constants;
 
 import java.util.*;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static org.apache.flink.kubernetes.operator.utils.EventSourceUtils.LABEL_COMPONENT_HTTPROUTE;
@@ -52,10 +47,6 @@ import static org.apache.flink.kubernetes.operator.utils.EventSourceUtils.LABEL_
 /** HTTPRoute utilities. */
 @Slf4j
 public class HttpRouteUtils {
-    private static final Pattern NAME_PTN =
-            Pattern.compile("\\{\\{name\\}\\}", Pattern.CASE_INSENSITIVE);
-    private static final Pattern NAMESPACE_PTN =
-            Pattern.compile("\\{\\{namespace\\}\\}", Pattern.CASE_INSENSITIVE);
 
     private static final String REST_SVC_NAME_SUFFIX = "-rest";
     public static final String ROOT = "/";
@@ -222,8 +213,8 @@ public class HttpRouteUtils {
         if (template == null) {
             return null;
         }
-        String s = NAME_PTN.matcher(template).replaceAll(name);
-        return NAMESPACE_PTN.matcher(s).replaceAll(namespace);
+        String s = RoutingConstants.NAME_PTN.matcher(template).replaceAll(name);
+        return RoutingConstants.NAMESPACE_PTN.matcher(s).replaceAll(namespace);
     }
 
     public static boolean isGatewayApiAvailable(KubernetesClient client) {
