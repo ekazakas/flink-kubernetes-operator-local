@@ -133,7 +133,8 @@ public class EventSourceUtils {
         return new InformerEventSource<>(configuration);
     }
 
-    public static InformerEventSource<HTTPRoute, FlinkDeployment> getHttpRouteInformerEventSource() {
+    public static InformerEventSource<HTTPRoute, FlinkDeployment>
+            getHttpRouteInformerEventSource() {
         final var labelSelector =
                 Map.of(Constants.LABEL_COMPONENT_KEY, LABEL_COMPONENT_HTTPROUTE).entrySet().stream()
                         .map(Object::toString)

@@ -27,7 +27,6 @@ import org.apache.flink.kubernetes.utils.Constants;
 
 import io.fabric8.kubernetes.api.model.HasMetadata;
 import io.fabric8.kubernetes.api.model.ObjectMeta;
-import io.fabric8.kubernetes.api.model.OwnerReference;
 import io.fabric8.kubernetes.api.model.OwnerReferenceBuilder;
 import io.fabric8.kubernetes.api.model.gatewayapi.v1.HTTPRoute;
 import io.fabric8.kubernetes.api.model.gatewayapi.v1.HTTPRouteBuilder;
@@ -82,7 +81,7 @@ public class HttpRouteUtils {
 
         var objectMeta = ctx.getResource().getMetadata();
         if (spec.getHttpRoute() != null) {
-            HTTPRoute route =
+            var route =
                     getHttpRoute(
                             objectMeta,
                             spec.getHttpRoute(),
@@ -107,21 +106,20 @@ public class HttpRouteUtils {
             HttpRouteSpec spec,
             Configuration effectiveConfig,
             String serviceName) {
-        Map<String, String> labels =
-                new HashMap<>(Optional.ofNullable(spec.getLabels()).orElse(Map.of()));
+        var labels = new HashMap<>(Optional.ofNullable(spec.getLabels()).orElse(Map.of()));
         labels.put(Constants.LABEL_COMPONENT_KEY, LABEL_COMPONENT_HTTPROUTE);
 
-        final int restPort = effectiveConfig.get(RestOptions.PORT);
-        final String name = objectMeta.getName();
-        final String namespace = objectMeta.getNamespace();
+        final var restPort = effectiveConfig.get(RestOptions.PORT);
+        final var name = objectMeta.getName();
+        final var namespace = objectMeta.getNamespace();
 
-        String path =
+        var path =
                 Optional.ofNullable(spec.getPathPrefix())
                         .filter(StringUtils::isNotBlank)
                         .map(p -> substitute(p, name, namespace))
                         .orElse(ROOT);
 
-        boolean rewrite = !ROOT.equals(path) && !Boolean.FALSE.equals(spec.getRewritePrefix());
+        var rewrite = !ROOT.equals(path) && !Boolean.FALSE.equals(spec.getRewritePrefix());
 
         var ruleBuilder =
                 new HTTPRouteRuleBuilder()
@@ -152,12 +150,12 @@ public class HttpRouteUtils {
                     .endFilter();
         }
 
-        List<String> hostnames =
+        var hostnames =
                 Optional.ofNullable(spec.getHostnames()).orElse(List.of()).stream()
                         .map(h -> substitute(h, name, namespace))
                         .collect(Collectors.toList());
 
-        List<ParentReference> parentRefs = toParentRefs(spec.getParentRefs());
+        var parentRefs = toParentRefs(spec.getParentRefs());
 
         return new HTTPRouteBuilder()
                 .withNewMetadata()
@@ -202,7 +200,7 @@ public class HttpRouteUtils {
     }
 
     private static void setOwnerReference(HasMetadata owner, List<HasMetadata> resources) {
-        final OwnerReference ownerReference =
+        final var ownerReference =
                 new OwnerReferenceBuilder()
                         .withName(owner.getMetadata().getName())
                         .withApiVersion(owner.getApiVersion())
@@ -221,7 +219,9 @@ public class HttpRouteUtils {
         if (template == null) {
             return null;
         }
-        String s = RoutingConstants.NAME_PTN.matcher(template).replaceAll(name);
-        return RoutingConstants.NAMESPACE_PTN.matcher(s).replaceAll(namespace);
+
+        return RoutingConstants.NAMESPACE_PTN
+                .matcher(RoutingConstants.NAME_PTN.matcher(template).replaceAll(name))
+                .replaceAll(namespace);
     }
 }
