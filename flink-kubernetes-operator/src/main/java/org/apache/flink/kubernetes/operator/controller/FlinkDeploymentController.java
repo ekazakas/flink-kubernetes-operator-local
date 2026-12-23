@@ -199,7 +199,7 @@ public class FlinkDeploymentController
             eventSources.add(EventSourceUtils.getIngressInformerEventSource(context));
         }
         if (flinkConfigManager.getOperatorConfiguration().isManageHttpRoute()) {
-            eventSources.add(EventSourceUtils.getHttpRouteInformerEventSource(context));
+            eventSources.add(EventSourceUtils.getHttpRouteInformerEventSource());
         }
         if (flinkConfigManager.isSnapshotCrdInstalled()) {
             eventSources.add(
