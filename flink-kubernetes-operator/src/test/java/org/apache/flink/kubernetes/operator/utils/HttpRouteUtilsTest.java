@@ -326,9 +326,4 @@ class HttpRouteUtilsTest {
                 route.getSpec().getRules().get(0).getFilters() == null
                         || route.getSpec().getRules().get(0).getFilters().isEmpty());
     }
-
-    @Test
-    void testIsGatewayApiAvailable() {
-        assertTrue(HttpRouteUtils.isGatewayApiAvailable(client));
-    }
 }

@@ -224,14 +224,4 @@ public class HttpRouteUtils {
         String s = RoutingConstants.NAME_PTN.matcher(template).replaceAll(name);
         return RoutingConstants.NAMESPACE_PTN.matcher(s).replaceAll(namespace);
     }
-
-    public static boolean isGatewayApiAvailable(KubernetesClient client) {
-        try {
-            client.resources(HTTPRoute.class).list();
-            return true;
-        } catch (Throwable t) {
-            log.debug("Could not find Gateway API HTTPRoute availability", t);
-            return false;
-        }
-    }
 }
