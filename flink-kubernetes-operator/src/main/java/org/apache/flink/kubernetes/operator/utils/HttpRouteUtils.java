@@ -59,8 +59,6 @@ public class HttpRouteUtils {
 
     public static final String HTTPROUTE_MANAGEMENT_OFF_BUT_SPEC_SET =
             "HTTPRoute management is turned off but httpRoute set in spec";
-    public static final String HTTPROUTE_NOT_AVAILABLE =
-            "Gateway API HTTPRoute is not available on this cluster";
     public static final String HTTPROUTE_MANAGEMENT = "HttpRouteManagement";
 
     public static void reconcileHttpRoute(

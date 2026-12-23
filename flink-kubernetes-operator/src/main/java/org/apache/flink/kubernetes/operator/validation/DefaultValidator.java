@@ -213,10 +213,24 @@ public class DefaultValidator implements FlinkResourceValidator {
             return Optional.of("HTTPRoute parentRefs must not be empty if httpRoute is defined.");
         }
         for (ParentReference parentRef : route.getParentRefs()) {
-            if (parentRef == null
-                    || org.apache.commons.lang3.StringUtils.isBlank(parentRef.getName())) {
+            if (parentRef == null || StringUtils.isNullOrWhitespaceOnly(parentRef.getName())) {
                 return Optional.of("HTTPRoute parentRefs requires a valid Gateway name.");
             }
+            if (parentRef.getPort() != null
+                    && (parentRef.getPort() < 1 || parentRef.getPort() > 65535)) {
+                return Optional.of("HTTPRoute parentRefs port must be between 1 and 65535.");
+            }
+        }
+        if (route.getHostnames() != null) {
+            for (String hostname : route.getHostnames()) {
+                if (StringUtils.isNullOrWhitespaceOnly(hostname)) {
+                    return Optional.of("HTTPRoute hostnames must not contain blank entries.");
+                }
+            }
+        }
+        if (!StringUtils.isNullOrWhitespaceOnly(route.getPathPrefix())
+                && !route.getPathPrefix().startsWith("/")) {
+            return Optional.of("HTTPRoute pathPrefix must start with '/'.");
         }
         return Optional.empty();
     }

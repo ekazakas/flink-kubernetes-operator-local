@@ -289,4 +289,46 @@ class HttpRouteUtilsTest {
         assertEquals(
                 HttpRouteUtils.HTTPROUTE_MANAGEMENT_OFF_BUT_SPEC_SET, events.get(0).getMessage());
     }
+
+    @Test
+    void testPathPrefixWithoutRewrite() {
+        FlinkDeployment appCluster = TestUtils.buildApplicationCluster();
+        Configuration config;
+        try (FlinkConfigManager configManager = new FlinkConfigManager(new Configuration())) {
+            config = configManager.getDeployConfig(appCluster.getMetadata(), appCluster.getSpec());
+        }
+
+        ParentReference parentRef = new ParentReferenceBuilder().withName("my-gateway").build();
+        HttpRouteSpec routeSpec =
+                HttpRouteSpec.builder()
+                        .parentRefs(List.of(parentRef))
+                        .pathPrefix("/{{namespace}}/{{name}}")
+                        .rewritePrefix(false)
+                        .build();
+        appCluster.getSpec().setHttpRoute(routeSpec);
+
+        HttpRouteUtils.reconcileHttpRoute(
+                createResourceContext(appCluster), appCluster.getSpec(), config, client, null);
+
+        HTTPRoute route =
+                client.resources(HTTPRoute.class)
+                        .inNamespace(appCluster.getMetadata().getNamespace())
+                        .withName(appCluster.getMetadata().getName())
+                        .get();
+        assertNotNull(route);
+        assertEquals(
+                "/"
+                        + appCluster.getMetadata().getNamespace()
+                        + "/"
+                        + appCluster.getMetadata().getName(),
+                route.getSpec().getRules().get(0).getMatches().get(0).getPath().getValue());
+        assertTrue(
+                route.getSpec().getRules().get(0).getFilters() == null
+                        || route.getSpec().getRules().get(0).getFilters().isEmpty());
+    }
+
+    @Test
+    void testIsGatewayApiAvailable() {
+        assertTrue(HttpRouteUtils.isGatewayApiAvailable(client));
+    }
 }
