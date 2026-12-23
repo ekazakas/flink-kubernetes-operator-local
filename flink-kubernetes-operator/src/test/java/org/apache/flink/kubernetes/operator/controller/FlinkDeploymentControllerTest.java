@@ -50,7 +50,6 @@ import io.fabric8.kubernetes.api.model.Event;
 import io.fabric8.kubernetes.api.model.EventBuilder;
 import io.fabric8.kubernetes.api.model.HasMetadata;
 import io.fabric8.kubernetes.api.model.gatewayapi.v1.HTTPRoute;
-import io.fabric8.kubernetes.api.model.gatewayapi.v1.ParentReference;
 import io.fabric8.kubernetes.api.model.gatewayapi.v1.ParentReferenceBuilder;
 import io.fabric8.kubernetes.api.model.networking.v1.Ingress;
 import io.fabric8.kubernetes.api.model.networking.v1.IngressRule;
@@ -1204,10 +1203,10 @@ public class FlinkDeploymentControllerTest {
         try (var httpRouteConfigManager =
                 new FlinkConfigManager(
                         Configuration.fromMap(Map.of(OPERATOR_MANAGE_HTTPROUTE.key(), "true")))) {
-            TestingFlinkDeploymentController httpRouteController =
+            var httpRouteController =
                     new TestingFlinkDeploymentController(httpRouteConfigManager, flinkService);
 
-            FlinkDeployment appNoRoute = TestUtils.buildApplicationCluster();
+            var appNoRoute = TestUtils.buildApplicationCluster();
             httpRouteController.reconcile(appNoRoute, context);
             // deploy without httpRoute
             assertNull(
@@ -1218,8 +1217,8 @@ public class FlinkDeploymentControllerTest {
                             .get());
 
             // deploy with httpRoute
-            FlinkDeployment appWithRoute = TestUtils.buildApplicationCluster();
-            ParentReference parentRef = new ParentReferenceBuilder().withName("my-gateway").build();
+            var appWithRoute = TestUtils.buildApplicationCluster();
+            var parentRef = new ParentReferenceBuilder().withName("my-gateway").build();
             HttpRouteSpec routeSpec =
                     HttpRouteSpec.builder()
                             .parentRefs(List.of(parentRef))
@@ -1231,7 +1230,7 @@ public class FlinkDeploymentControllerTest {
             httpRouteController.reconcile(appWithRoute, context);
             httpRouteController.reconcile(appWithRoute, context);
 
-            HTTPRoute route =
+            var route =
                     kubernetesClient
                             .resources(HTTPRoute.class)
                             .inNamespace(appWithRoute.getMetadata().getNamespace())
@@ -1239,14 +1238,14 @@ public class FlinkDeploymentControllerTest {
                             .get();
             Assertions.assertNotNull(route);
 
-            String expectedHost =
+            var expectedHost =
                     HttpRouteUtils.substitute(
                             "{{name}}.{{namespace}}.example.com",
                             appWithRoute.getMetadata().getName(),
                             appWithRoute.getMetadata().getNamespace());
             Assertions.assertEquals(expectedHost, route.getSpec().getHostnames().get(0));
 
-            String expectedPath =
+            var expectedPath =
                     HttpRouteUtils.substitute(
                             "/{{namespace}}/{{name}}",
                             appWithRoute.getMetadata().getName(),

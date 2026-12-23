@@ -61,7 +61,6 @@ import org.apache.flink.util.StringUtils;
 
 import io.fabric8.kubernetes.api.model.Quantity;
 import io.fabric8.kubernetes.api.model.ResourceRequirements;
-import io.fabric8.kubernetes.api.model.gatewayapi.v1.ParentReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -212,7 +211,7 @@ public class DefaultValidator implements FlinkResourceValidator {
         if (route.getParentRefs() == null || route.getParentRefs().isEmpty()) {
             return Optional.of("HTTPRoute parentRefs must not be empty if httpRoute is defined.");
         }
-        for (ParentReference parentRef : route.getParentRefs()) {
+        for (var parentRef : route.getParentRefs()) {
             if (parentRef == null || StringUtils.isNullOrWhitespaceOnly(parentRef.getName())) {
                 return Optional.of("HTTPRoute parentRefs requires a valid Gateway name.");
             }
@@ -222,7 +221,7 @@ public class DefaultValidator implements FlinkResourceValidator {
             }
         }
         if (route.getHostnames() != null) {
-            for (String hostname : route.getHostnames()) {
+            for (var hostname : route.getHostnames()) {
                 if (StringUtils.isNullOrWhitespaceOnly(hostname)) {
                     return Optional.of("HTTPRoute hostnames must not contain blank entries.");
                 }
@@ -232,6 +231,7 @@ public class DefaultValidator implements FlinkResourceValidator {
                 && !route.getPathPrefix().startsWith("/")) {
             return Optional.of("HTTPRoute pathPrefix must start with '/'.");
         }
+
         return Optional.empty();
     }
 
